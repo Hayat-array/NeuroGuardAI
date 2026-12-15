@@ -1,21 +1,23 @@
-# Frontend dependency audit finding
+# Frontend WebSocket dependency advisory and remediation
 
-## Observed CI failure (December 1, 2026)
+## Vulnerability
 
-The repository's `CI` workflow completed with a failing `npm audit --audit-level=high` step in the frontend job. Backend unit/syntax checks, CodeQL analysis, and Python dependency audit completed successfully in that run.
+GitHub's advisory [GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr) (CVE-2026-140009) identifies a high-severity memory-exhaustion issue in the `ws` WebSocket package. Affected 8.x releases are below **8.23.0**.
 
-The npm audit output reported a **high-severity `ws` memory-exhaustion denial-of-service advisory**, [GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr), through `engine.io-client` and `socket.io-client`. The report counted 3 high-severity vulnerable package entries.
+The December 1, 2026 frontend npm audit failed because the old lockfile contained `ws@8.21.3`, which was vulnerable. It arrived through `socket.io-client` → `engine.io-client` → `ws`.
 
-This document records the observed result; it does **not** claim the deployed application is exploitable or that the advisory is still present in newer dependency releases.
+## Fix prepared in this pull request
 
-## Maintainer action checklist
+- Retain the application's existing `socket.io-client@4.8.3` dependency and current app source.
+- Add the **npm overrides** setting for `ws: ^8.23.0` in `frontend/package.json`, because `engine.io-client@6.6.6` declares `ws: ~8.21.0` and a normal transitive refresh would stay within the vulnerable release family.
+- Update `frontend/package-lock.json` to install `ws@8.23.0`.
+- Keep the security audit enabled, not bypassed.
 
-1. In the `frontend/` directory, run `npm ci`, `npm audit --audit-level=high`, and `npm ls ws engine.io-client socket.io-client`.
-2. Review the vulnerability details and check which upgraded `socket.io-client` / transitive dependency versions resolve it.
-3. Prefer a compatible supported dependency update with the lockfile updated and committed. Do not blindly use `npm audit fix --force` because the report warned of a potentially breaking dependency change.
-4. Confirm the frontend's real-time features work and `npm run build` and any tests succeed.
-5. Rerun GitHub Actions and confirm the audit passes on the updated commit.
+The CI frontend job has passed on the dependency-update PR commit: `npm ci`, `npm audit --audit-level=high`, `npm run lint`, and `npm run build`. This validates the lockfile resolution and the automated frontend checks, not live Socket.IO connectivity or a Vercel deployment.
 
-## Scope
+## After review
 
-This is remediation tracking only; **no package version, dependency lockfile, deployment setting or application behavior is changed here**.
+1. Review the dependency-only changes and rerun CI on the latest head commit.
+2. Check real-time client/server connectivity manually or with integration tests.
+3. Merge only after checking any Vercel preview deployment and production risk.
+4. Re-run `npm audit` after future dependency updates; replace the override with a compatible upstream fix when one becomes available.
